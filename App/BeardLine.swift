@@ -35,6 +35,7 @@ struct MirrorView: View {
             camera.neckDepth = library.data.depth
             camera.gestures = library.data.gestures
             camera.sensitivity = library.data.sensitivity
+            camera.reverseOverlay = library.data.reverseOverlay ?? false
             if library.data.intro && phase == .active { camera.start() }
         }
         .onChange(of:phase) { _, value in handlePhase(value) }
@@ -103,6 +104,17 @@ struct MirrorView: View {
                 Text(camera.status.isEmpty ? camera.hint : camera.status)
                     .font(.callout.weight(.semibold)).multilineTextAlignment(.center)
                     .foregroundStyle(.white).shadow(color:.black,radius:2).shadow(color:.black,radius:4).padding(6)
+                if camera.status.isEmpty && camera.mode != .images {
+                    HStack(spacing:16) {
+                        Label("Оставить",systemImage:"square.fill").foregroundStyle(Color.mint)
+                        if camera.mode == .shave {
+                            Label("Сбрить",systemImage:"line.diagonal").foregroundStyle(Color(red:1,green:0.53,blue:0.45))
+                        }
+                    }
+                    .font(.subheadline.bold())
+                    .padding(.horizontal,14).padding(.vertical,7)
+                    .background(.black.opacity(0.76),in:Capsule())
+                }
                 Spacer()
                 GlassEffectContainer(spacing:12) {
                     HStack(spacing:12) {

@@ -1,7 +1,7 @@
 import SwiftUI
 import ARKit
 enum Mode: String, CaseIterable {
-    case outline = "Контур", shave = "Сбрить", zones = "По зонам", symmetry = "Симметрия", chin = "Подбородок", images = "До и после"
+    case outline = "Оставить", shave = "Разметка", zones = "По зонам", symmetry = "Симметрия", chin = "Подбородок", images = "До и после"
 }
 extension Camera {
     var hint: String {
@@ -9,8 +9,8 @@ extension Camera {
         case .zones:
             let z = mask.zones[zone % mask.zones.count]
             return "\(z.type.title) · \(z.mm.formatted()) мм"
-        case .shave: return "Сбрить выделенное красным"
-        case .symmetry: return "Розовый контур отражён от центра"
+        case .shave: return mask.name
+        case .symmetry: return mask.symmetric ? "Розовая ось симметрии" : "Розовый контур отражён от центра"
         case .images: return before == nil ? "Снимок до" : "Снимок после"
         case .chin: return "Подбородок ×1,7"
         default: return mask.name
@@ -26,7 +26,7 @@ extension Camera {
         case .next,.back:
             let step = command == .next ? 1 : -1
             if mode == .zones { zone = (zone+mask.zones.count+step)%mask.zones.count }
-            else if mode == .images { takePhoto() }
+            else if mode == .images { if command == .next { takePhoto() } else { comparing = before != nil } }
             else {
                 let all = Mask.styles
                 let i = all.firstIndex { $0.name == mask.name } ?? 0

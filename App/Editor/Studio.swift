@@ -150,14 +150,19 @@ struct Studio: View {
             }
             context.stroke(mesh,with:.color(.secondary.opacity(0.6)),lineWidth:0.6)
         } else { context.draw(Image(uiImage:frame.image),in:rect(s)) }
-        for (i,z) in mask.expanded.enumerated() {
-            let active = i == (mask.symmetric ? zone*2 : zone)
-            var path = Path()
-            let pts = z.points.map { point($0,s) }
-            path.addLines(pts)
-            path.closeSubpath()
-            context.stroke(path,with:.color(active ? .yellow : .mint),lineWidth:2)
+        for (i,z) in mask.zones.enumerated() {
+            let active = i == zone
+            for perimeter in z.perimeters(symmetric:mask.symmetric) {
+                var path = Path()
+                let ring = frame.surface.ring(perimeter,neck:frame.depth)
+                let vertices = ring.samples.map { $0.sample(frame.vertices) }
+                path.addLines(vertices.map { screen($0,s) })
+                path.closeSubpath()
+                context.fill(path,with:.color(.mint.opacity(active ? 0.35 : 0.16)))
+                context.stroke(path,with:.color(.mint),lineWidth:2)
+            }
             if active && !drawing {
+                let pts = z.points.map { point($0,s) }
                 for (j,p) in pts.enumerated() {
                     let r: CGFloat = selected == j ? 8 : 5
                     context.fill(Path(ellipseIn:CGRect(x:p.x-r,y:p.y-r,width:2*r,height:2*r)),with:.color(.yellow))

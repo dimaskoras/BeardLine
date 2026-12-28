@@ -6,7 +6,7 @@ struct Welcome: View {
             Spacer()
             Text("BeardLine").font(.largeTitle.bold())
             Text("Поставьте iPhone на уровне глаз. Посмотрите прямо и расслабьте челюсть. Разрешите доступ к камере.")
-            Label("Мятная линия показывает край бороды.",systemImage:"person.crop.square")
+            Label("Мятным отмечено, что оставить. Красная штриховка показывает, где сбрить.",systemImage:"person.crop.square")
             Label("Пунктир у шеи и ушей приблизительный. Проверьте его в зеркале.",systemImage:"line.diagonal")
             Label("Сетка лица и снимки хранятся только в приложении. Голос обрабатывается на iPhone.",systemImage:"lock")
             Spacer()
@@ -29,6 +29,9 @@ struct Preferences: View {
                         camera.calibrate()
                         dismiss()
                     }.disabled(!camera.status.isEmpty)
+                    Toggle("Отразить маску по горизонтали",isOn:$camera.reverseOverlay)
+                        .onChange(of:camera.reverseOverlay) { _, value in library.data.reverseOverlay = value }
+                    Text("Если маска уходит в противоположную сторону при движении, переключите отражение. Пунктир показывает примерную границу вне сетки лица.")
                     LabeledContent("Глубина шеи",value:"\(Int((library.data.depth*1000).rounded())) мм")
                     Slider(value:$library.data.depth,in: -0.02...0.02,step:0.001)
                         .accessibilityLabel("Глубина шеи")

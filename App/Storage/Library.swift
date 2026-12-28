@@ -9,6 +9,7 @@ struct Archive: Codable {
     var list = [Record]()
     var current = Mask.basic
     var depth: Float = 0
+    var reverseOverlay: Bool?
     var intro = false
     var gestures = false
     var sensitivity: Float = 0.5
@@ -31,6 +32,9 @@ final class Library: ObservableObject {
                 try saved.current.validate()
                 for item in saved.list { try item.mask.validate() }
                 data = saved
+                if saved.current == Mask(name:"Короткая",zones:[Mask.oldShort]) {
+                    data.current = .basic
+                }
             }
         } catch { blocked = true; self.error = "Не удалось открыть библиотеку. Исходный файл сохранён. " + error.localizedDescription }
     }

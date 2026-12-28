@@ -9,7 +9,7 @@ final class Camera: NSObject, ObservableObject, ARSCNViewDelegate {
     var timer: CADisplayLink?
     let ink = CAShapeLayer()
     let fill = CAShapeLayer(), mirror = CAShapeLayer(), wire = CAShapeLayer()
-    @Published var mode = Mode.outline { didSet { if mode != .chin { view.transform = .identity } } }
+    @Published var mode = Mode.shave { didSet { if mode != .chin { view.transform = .identity } } }
     @Published var zone = 0
     @Published var gestures = false
     @Published var sensitivity: Float = 0.5
@@ -23,16 +23,30 @@ final class Camera: NSObject, ObservableObject, ARSCNViewDelegate {
     var count = 0
     var gate = GestureGate()
     var editing = false
-    var fieldPoints = [Attachment]()
-    var reflected = [Segment]()
+    var field: Ring?
+    var lips: Ring?
+    var reflected = [Ring]()
+    var mapping: PreviewMapping?
+    @Published var reverseOverlay = false { didSet { mapping = nil } }
+    let keep = CAShapeLayer(), stripes = CAShapeLayer(), stripeClip = CAShapeLayer()
+    var stripeSize = CGSize.zero
     var active = false
     override init() {
         super.init()
         view.delegate = self
         ink.fillColor = nil
-        ink.strokeColor = UIColor.systemMint.cgColor
-        ink.lineWidth = 3
-        fill.fillColor = UIColor.systemRed.withAlphaComponent(0.38).cgColor
+        let mint = UIColor(red:0.12,green:1,blue:0.77,alpha:1)
+        ink.strokeColor = mint.cgColor
+        ink.lineWidth = 2.5
+        ink.lineJoin = .round
+        ink.lineCap = .round
+        keep.fillColor = mint.withAlphaComponent(0.34).cgColor
+        fill.fillColor = UIColor.systemRed.withAlphaComponent(0.22).cgColor
+        stripes.strokeColor = UIColor(red:1,green:0.36,blue:0.27,alpha:0.95).cgColor
+        stripes.lineWidth = 2
+        stripes.fillColor = nil
+        stripeClip.fillRule = .evenOdd
+        stripes.mask = stripeClip
         fill.fillRule = .evenOdd
         mirror.fillColor = nil
         mirror.strokeColor = UIColor.systemPink.cgColor
@@ -41,11 +55,12 @@ final class Camera: NSObject, ObservableObject, ARSCNViewDelegate {
         wire.fillColor = nil
         wire.strokeColor = UIColor.white.withAlphaComponent(0.32).cgColor
         wire.lineWidth = 0.5
-        for layer in [wire,fill,mirror,ink] { view.layer.addSublayer(layer) }
+        for layer in [wire,fill,stripes,keep,mirror,ink] { view.layer.addSublayer(layer) }
         estimated.fillColor = nil
-        estimated.strokeColor = UIColor.systemYellow.cgColor
+        estimated.strokeColor = mint.cgColor
         estimated.lineDashPattern = [5,5]
-        estimated.lineWidth = 3
+        estimated.lineWidth = 2.5
+        estimated.lineJoin = .round
         view.layer.addSublayer(estimated)
     }
     var requestCalibration = false
@@ -60,6 +75,8 @@ final class Camera: NSObject, ObservableObject, ARSCNViewDelegate {
         stable = 0
         gate = GestureGate()
         fill.path = nil; mirror.path = nil; wire.path = nil
+        keep.path = nil; stripes.isHidden = true
+        view.transform = .identity
         estimated.isHidden = true
         ink.isHidden = true
     }
@@ -102,7 +119,7 @@ final class Camera: NSObject, ObservableObject, ARSCNViewDelegate {
     }
     var surface: Surface?
     var previous: Mask?
-    var segments = [Segment]()
+    var rings = [Ring]()
     var vertices = [V]()
     var viewer = V.zero
     var project: ((V)->CGPoint)?
@@ -140,7 +157,8 @@ final class Camera: NSObject, ObservableObject, ARSCNViewDelegate {
                 return
             }
             let url = Library.folder.appending(path:"neutral.json")
-            let sign: Float = right.x > left.x ? 1 : -1
+            let sign: Float = left.x > right.x ? 1 : -1
+            mapping = nil
             var neutral = Neutral(vertices:vertices,pupil:V(0,(right.y+left.y)/2,(right.z+left.z)/2),sign:sign)
             if !requestCalibration,let data = try? Data(contentsOf:url),
                let saved = try? JSONDecoder().decode(Neutral.self,from:data),
@@ -163,23 +181,16 @@ final class Camera: NSObject, ObservableObject, ARSCNViewDelegate {
             let v = transform * p
             return camera.projectPoint(V(v.x,v.y,v.z),orientation: .portrait, viewportSize: size)
         }
-        let flip = screen(right).x < screen(left).x
-        let projection: (V)->CGPoint = { point in
-            let p = screen(SIMD4(point,1))
-            return flip ? CGPoint(x:size.width-p.x,y:p.y) : p
+        if mapping == nil {
+            mapping = PreviewMapping(anchorRightX:screen(right).x,anchorLeftX:screen(left).x,override:reverseOverlay)
         }
+        guard let mapping else { return }
+        let projection: (V)->CGPoint = { mapping.map(screen(SIMD4($0,1)),width:size.width) }
         project = projection
         if previous != mask {
-            segments = surface.lines(mask,neck: neckDepth)
-            fieldPoints = (0...80).map { i in
-                let x = Float(i)/40-1
-                return surface.bind(UV(x,0.06+0.35*(1-abs(x))),neck:neckDepth)
-            }
-            for i in (0...80).reversed() {
-                let x = Float(i)/40-1
-                fieldPoints.append(surface.bind(UV(x,1.45-0.6*abs(x)),neck:neckDepth))
-            }
-            reflected = surface.lines(Mask(name:"",symmetric:false,zones:mask.expanded.map(\.reflected)),neck:neckDepth)
+            rings = surface.rings(mask,neck:neckDepth)
+            (field,lips) = surface.shavingArea(neckDepth:neckDepth)
+            reflected = mask.symmetric ? [] : surface.rings(Mask(name:"",symmetric:false,zones:mask.zones.map(\.reflected)),neck:neckDepth)
             previous = mask
         }
         if !status.isEmpty { status = "" }

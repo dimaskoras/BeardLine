@@ -1,62 +1,49 @@
 import UIKit
-import simd
 import ARKit
-import QuartzCore
+
 extension Camera {
     func render(_ project: (V)->CGPoint) {
-        let solid = UIBezierPath(), dashed = UIBezierPath()
-        for line in segments where !line.seam {
-            if mode == .zones && line.zone / (mask.symmetric ? 2 : 1) != zone % mask.zones.count { continue }
-            var last: CGPoint?
-            var low = false
-            for a in line.samples {
-                let v = a.sample(vertices)
-                if let surface {
-                    let normal = V(v.x,0,v.z-surface.axis)
-                    if simd_dot(normal,viewer-v) < 0 { last = nil; continue }
-                }
-                let point = project(v)
-                if let last {
-                    let stroke = low || a.triangle == nil ? dashed : solid
-                    stroke.move(to: last)
-                    stroke.addLine(to: point)
-                }
-                last = point
-                low = a.triangle == nil
-            }
-        }
+        guard let surface else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let size = view.bounds.size
         fill.path = nil; mirror.path = nil; wire.path = nil
-        if mode == .shave {
-            var field = UIBezierPath()
-            for (i,a) in fieldPoints.enumerated() {
-                let p = project(a.sample(vertices))
-                if i == 0 { field.move(to:p) } else { field.addLine(to:p) }
+        stripes.isHidden = true
+        keep.path = nil
+        ink.path = nil; estimated.path = nil
+        guard mode != .images else { return }
+
+        guard let paths = BeardPaths(rings:rings,zone:mode == .zones ? zone % mask.zones.count : nil,
+            field:mode == .shave ? field : nil,lips:lips,reflected:mode == .symmetry ? reflected : [],
+            vertices:vertices,viewer:viewer,axis:surface.axis,project:project) else { return }
+        keep.path = paths.retained
+        ink.isHidden = false
+        estimated.isHidden = false
+        ink.path = paths.solid
+        estimated.path = paths.dashed
+        if let region = paths.shave {
+            fill.path = region
+            if size != stripeSize {
+                stripeSize = size
+                stripes.frame = view.bounds
+                stripeClip.frame = stripes.bounds
+                stripes.path = BeardPaths.hatch(size:size)
             }
-            field.close()
-            var keep = CGMutablePath() as CGPath
-            for group in Dictionary(grouping:segments,by: \.zone).values {
-                let poly = CGMutablePath()
-                poly.addLines(between:group.flatMap { $0.samples.map { project($0.sample(vertices)) } })
-                poly.closeSubpath()
-                keep = keep.union(poly,using:.winding)
-            }
-            field = UIBezierPath(cgPath:field.cgPath.subtracting(keep,using:.winding))
-            fill.path = field.cgPath
+            stripeClip.path = region
+            stripes.isHidden = false
         }
         if mode == .symmetry {
-            let path = UIBezierPath()
-            for line in reflected {
-                for (i,a) in line.samples.enumerated() {
-                    let p = project(a.sample(vertices))
-                    if i == 0 { path.move(to:p) } else { path.addLine(to:p) }
-                }
+            let path = CGMutablePath()
+            path.addPath(paths.reflection)
+            if mask.symmetric {
+                path.move(to:project(V(0,surface.eye,surface.axis+surface.radius)))
+                path.addLine(to:project(surface.chin))
             }
-            mirror.path = path.cgPath
+            mirror.path = path
         }
-        if debug,let surface {
-            let path = UIBezierPath()
+        if debug {
+            let path = CGMutablePath()
             let pts = vertices.map(project)
             let ids = surface.triangles
             for i in stride(from:0,to:ids.count,by:3) {
@@ -64,12 +51,7 @@ extension Camera {
                 path.addLine(to:pts[ids[i+1]])
                 path.addLine(to:pts[ids[i+2]])
             }
-            wire.path = path.cgPath
+            wire.path = path
         }
-        ink.isHidden = false
-        estimated.isHidden = false
-        ink.path = solid.cgPath
-        estimated.path = dashed.cgPath
-        CATransaction.commit()
     }
 }

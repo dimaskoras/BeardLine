@@ -14,7 +14,12 @@ jobs:
       - run: |
           xcodebuild -version
           if ! command -v xcodegen; then brew install xcodegen; fi
-          swift test
+          BEARDLINE_QA="$PWD/geometry.png" swift test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Synthetic-face-check
+          path: geometry.png
       - run: |
           mkdir -p Generated
           build_app() {

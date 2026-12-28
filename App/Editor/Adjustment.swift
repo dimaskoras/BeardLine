@@ -29,6 +29,7 @@ struct Adjustment: View {
             .toolbar { Button("Готово") { dismiss() } }
             .onChange(of: fit) { _, value in camera.mask = value.apply(source) }
         }.presentationDetents([.height(230),.medium,.large])
+            .presentationBackgroundInteraction(.enabled(upThrough:.medium))
     }
     func row(_ name: String,_ value: Binding<Double>,_ bounds: ClosedRange<Double> = -0.12...0.12,_ step: Double = 0.005) -> some View {
         LabeledContent(name) { Slider(value: value,in: bounds,step: step).accessibilityLabel(name) }

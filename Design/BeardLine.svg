@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="base" x2="0" y2="1"><stop stop-color="#123738"/><stop offset="1" stop-color="#05131D"/></linearGradient>
+<linearGradient id="beard" x2="0.3" y2="1"><stop stop-color="#F7FFFC"/><stop offset="1" stop-color="#97F5DB"/></linearGradient>
+<linearGradient id="trim" x2="0.75" y2="1"><stop stop-color="#78FFE0"/><stop offset="1" stop-color="#12D5A0"/></linearGradient>
+</defs>
+<path fill="url(#base)" d="M0 0H1024V1024H0Z"/>
+<path fill="url(#trim)" d="M166 211 Q166 193 182 193 H224 Q236 193 241 210 Q263 301 321 352 L277 393 Q236 355 224 324 L224 450 Q224 678 512 795 Q800 678 800 450 L800 324 Q788 355 747 393 L703 352 Q761 301 783 210 Q788 193 800 193 H842 Q858 193 858 211 L858 450 Q858 730 526 858 Q512 864 498 858 Q166 730 166 450 Z"/>
+<path fill="url(#beard)" d="M268 489 C349 561 424 513 462 493 Q512 468 562 493 C600 513 675 561 756 489 C735 593 669 681 512 743 C355 681 289 593 268 489 Z"/>
+<path fill="#0A2027" d="M407 568 Q512 511 617 568 Q512 634 407 568Z"/>
+<path fill="#F5FFFB" d="M512 334 C458 278 401 322 358 377 Q311 438 247 425 C288 510 450 491 512 413 C574 491 736 510 777 425 Q713 438 666 377 C623 322 566 278 512 334Z"/>
+</svg>
