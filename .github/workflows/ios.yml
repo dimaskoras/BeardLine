@@ -49,6 +49,9 @@ jobs:
             build_app
           fi
           test -s "$app/GPL-3.0.txt"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "1.1"
+          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "2"
+          test -s "$app/Assets.car"
           mkdir Payload
           cp -R DerivedData/Build/Products/Release-iphoneos/BeardLine.app Payload/
           ditto -c -k --keepParent Payload BeardLine.ipa
