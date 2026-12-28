@@ -14,19 +14,17 @@ struct MirrorView: View {
     @State private var pending = false
     @State private var loaded = false
     private var editing: Bool { settings || fit || collection || capture != nil || camera.comparing }
-    private var content: some View {
-        Group {
-            if library.data.intro {
-                mirror
-            } else {
-                ScrollView {
-                    Welcome {
-                        library.data.intro = true
-                        library.write()
-                        camera.start()
-                    }
-                }.scrollBounceBehavior(.basedOn).defaultScrollAnchor(.center)
-            }
+    @ViewBuilder private var content: some View {
+        if library.data.intro {
+            mirror
+        } else {
+            ScrollView {
+                Welcome {
+                    library.data.intro = true
+                    library.write()
+                    camera.start()
+                }
+            }.scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center)
         }
     }
     private var sessionView: some View {
