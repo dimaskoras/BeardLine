@@ -94,4 +94,28 @@ final class CoreTests: XCTestCase {
             previous = next
         }
     }
+    func testDepthDropAndRecovery() {
+        var gate = DepthGate()
+        let good = [Float](repeating:0.4,count:80)
+        gate.record(timestamp:1,now:1,accepted:good,total:100)
+        gate.record(timestamp:1,now:1.01,accepted:good,total:100)
+        XCTAssertFalse(gate.valid(at:1.01))
+        gate.record(timestamp:1.05,now:1.05,accepted:good,total:100)
+        XCTAssertTrue(gate.valid(at:1.15))
+        gate.record(timestamp:1.35,now:1.35,accepted:[],total:100)
+        XCTAssertFalse(gate.valid(at:1.5))
+        gate.record(timestamp:1.06,now:2,accepted:good,total:100)
+        XCTAssertFalse(gate.valid(at:2))
+        gate.record(timestamp:2,now:2,accepted:good,total:100)
+        XCTAssertFalse(gate.valid(at:2))
+        gate.record(timestamp:2.04,now:2.04,accepted:good,total:100)
+        XCTAssertTrue(gate.valid(at:2.04))
+        XCTAssertEqual(gate.distance,0.4)
+    }
+    func testRejectInvalidDepth() {
+        for value: Float in [.nan,.infinity,0,0.03,0.75,4] {
+            XCTAssertFalse(DepthGate.agrees(value,expected:0.4))
+        }
+        XCTAssertTrue(DepthGate.agrees(0.412,expected:0.4))
+    }
 }

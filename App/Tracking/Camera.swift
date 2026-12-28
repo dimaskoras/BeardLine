@@ -7,6 +7,13 @@ final class Camera: NSObject, ObservableObject, ARSCNViewDelegate {
     @Published var status = "Ищу лицо"
     @Published var mask = Mask.basic
     var timer: CADisplayLink?
+    var depth = DepthGate()
+    var depthSamples = [Int]()
+    var lastDepthLabel = -1.0
+    @Published var depthReady = false
+    @Published var depthLabel = "TrueDepth · поиск"
+    @Published var depthDetails = ""
+    let dots = CAShapeLayer()
     let ink = CAShapeLayer()
     let fill = CAShapeLayer(), mirror = CAShapeLayer(), wire = CAShapeLayer()
     @Published var mode = Mode.shave { didSet { if mode != .chin { view.transform = .identity } } }
@@ -52,10 +59,11 @@ final class Camera: NSObject, ObservableObject, ARSCNViewDelegate {
         mirror.strokeColor = UIColor.systemPink.cgColor
         mirror.lineWidth = 2
         mirror.lineDashPattern = [6,4]
+        dots.fillColor = UIColor.systemGreen.cgColor
         wire.fillColor = nil
         wire.strokeColor = UIColor.white.withAlphaComponent(0.32).cgColor
         wire.lineWidth = 0.5
-        for layer in [wire,fill,stripes,keep,mirror,ink] { view.layer.addSublayer(layer) }
+        for layer in [wire,fill,stripes,keep,mirror,ink,dots] { view.layer.addSublayer(layer) }
         estimated.fillColor = nil
         estimated.strokeColor = mint.cgColor
         estimated.lineDashPattern = [5,5]
@@ -75,7 +83,7 @@ final class Camera: NSObject, ObservableObject, ARSCNViewDelegate {
         stable = 0
         gate = GestureGate()
         fill.path = nil; mirror.path = nil; wire.path = nil
-        keep.path = nil; stripes.isHidden = true
+        keep.path = nil; stripes.isHidden = true; dots.path = nil
         view.transform = .identity
         estimated.isHidden = true
         ink.isHidden = true
@@ -90,6 +98,13 @@ final class Camera: NSObject, ObservableObject, ARSCNViewDelegate {
                 guard allowed else { self.status = "Разрешите камеру в Настройках"; return }
                 let configuration = ARFaceTrackingConfiguration()
                 configuration.maximumNumberOfTrackedFaces = 1
+                let formats = ARFaceTrackingConfiguration.supportedVideoFormats.filter {
+                    $0.captureDeviceType == .builtInTrueDepthCamera && $0.captureDevicePosition == .front
+                }
+                if let format = formats.max(by:{ $0.framesPerSecond < $1.framesPerSecond }) {
+                    configuration.videoFormat = format
+                }
+                self.resetDepth()
                 self.view.session.run(configuration)
                 self.timer?.invalidate()
                 self.timer = CADisplayLink(target: self, selector: #selector(self.drawFrame))
@@ -100,6 +115,7 @@ final class Camera: NSObject, ObservableObject, ARSCNViewDelegate {
     }
     func stop() {
         active = false
+        resetDepth()
         hide()
         timer?.invalidate()
         timer = nil
@@ -133,15 +149,17 @@ final class Camera: NSObject, ObservableObject, ARSCNViewDelegate {
               case .normal = frame.camera.trackingState,
               let face = frame.anchors.compactMap({ $0 as? ARFaceAnchor }).first, face.isTracked else {
             hide()
-            if status.isEmpty { status = "Лицо потеряно. Уберите триммер" }
+            resetDepth()
+            if status != "Ищу лицо" && status != "Лицо потеряно. Уберите триммер" { status = "Лицо потеряно. Уберите триммер" }
             return
         }
         guard frame.timestamp != lastTime, view.bounds.width > 0 else { return }
         lastTime = frame.timestamp
+        vertices = face.geometry.vertices
+        guard verifyDepth(frame:frame,face:face) else { return }
         stable += 1
         guard stable >= 5 else { return }
         inputs(face,frame.timestamp)
-        vertices = face.geometry.vertices
         let right = face.rightEyeTransform.columns.3
         let left = face.leftEyeTransform.columns.3
         let localCamera = simd_inverse(face.transform) * frame.camera.transform.columns.3

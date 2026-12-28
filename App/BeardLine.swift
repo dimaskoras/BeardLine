@@ -97,8 +97,13 @@ struct MirrorView: View {
                             .labelStyle(.iconOnly).buttonStyle(.glass)
                     }.controlSize(.large)
                 }
+                Label(camera.depthLabel,systemImage:camera.depthReady ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .font(.caption.bold().monospacedDigit())
+                    .foregroundStyle(camera.depthReady ? Color.mint : Color.yellow)
+                    .padding(.horizontal,10).padding(.vertical,4)
+                    .background(.black.opacity(0.72),in:Capsule())
                 if camera.debug {
-                    Text("\(camera.fps) FPS · \(camera.status.isEmpty ? "Лицо отслеживается" : camera.status) · \(voice.transcript)")
+                    Text("\(camera.fps) FPS · \(camera.depthDetails) · \(camera.status.isEmpty ? "Лицо отслеживается" : camera.status) · \(voice.transcript)")
                         .font(.caption.monospacedDigit()).foregroundStyle(.white).shadow(radius:2)
                 }
                 Text(camera.status.isEmpty ? camera.hint : camera.status)

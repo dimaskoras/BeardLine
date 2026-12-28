@@ -10,6 +10,7 @@ extension Camera {
         let size = view.bounds.size
         fill.path = nil; mirror.path = nil; wire.path = nil
         stripes.isHidden = true
+        dots.path = nil
         keep.path = nil
         ink.path = nil; estimated.path = nil
         guard mode != .images else { return }
@@ -52,6 +53,12 @@ extension Camera {
                 path.addLine(to:pts[ids[i+2]])
             }
             wire.path = path
+            let measured = CGMutablePath()
+            for i in depthSamples where pts.indices.contains(i) {
+                let p = pts[i]
+                measured.addEllipse(in:CGRect(x:p.x-1.8,y:p.y-1.8,width:3.6,height:3.6))
+            }
+            dots.path = measured
         }
     }
 }

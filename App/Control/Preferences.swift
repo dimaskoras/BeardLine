@@ -54,7 +54,8 @@ struct Preferences: View {
                     #endif
                 }
                 Section("Диагностика") {
-                    Toggle("Сетка, FPS, трекинг и речь",isOn:$camera.debug)
+                    Toggle("Сетка, глубина, FPS и речь",isOn:$camera.debug)
+                    Text("Зелёные точки показывают, где измерения TrueDepth совпали с сеткой лица. Без подтверждённой глубины разметка скрыта.")
                     Button("Перезапустить камеру") { camera.stop(); camera.start(); dismiss() }
                     Button("Разрешения iPhone") {
                         if let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) }
