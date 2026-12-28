@@ -14,7 +14,7 @@ struct MirrorView: View {
     @State private var pending = false
     @State private var loaded = false
     private var editing: Bool { settings || fit || collection || capture != nil || camera.comparing }
-    var body: some View {
+    private var content: some View {
         Group {
             if library.data.intro {
                 mirror
@@ -28,7 +28,9 @@ struct MirrorView: View {
                 }.scrollBounceBehavior(.basedOn).defaultScrollAnchor(.center)
             }
         }
-        .onAppear {
+    }
+    private var sessionView: some View {
+        content.onAppear {
             guard !loaded else { return }
             loaded = true
             camera.mask = library.data.current
@@ -37,11 +39,21 @@ struct MirrorView: View {
             camera.sensitivity = library.data.sensitivity
             if library.data.intro && phase == .active { camera.start() }
         }
-        .onChange(of:phase) { _, value in
-            guard library.data.intro else { return }
-            if value == .active { camera.start() }
-            if value == .background { camera.stop(); voice.stop(); library.write() }
+        .onChange(of:phase) { _, value in handlePhase(value) }
+    }
+    private func handlePhase(_ value: ScenePhase) {
+        guard library.data.intro else { return }
+        switch value {
+        case .active: camera.start()
+        case .background:
+            camera.stop()
+            voice.stop()
+            library.write()
+        default: break
         }
+    }
+    private var managedCamera: some View {
+        sessionView
         .onChange(of:editing) { _, busy in camera.editing = busy }
         .onChange(of:camera.gestures) { _, enabled in library.data.gestures = enabled; library.write() }
         .onChange(of:camera.mask) { _, m in
@@ -49,12 +61,16 @@ struct MirrorView: View {
             library.data.current = m
             if !fit { library.write() }
         }
-        .sheet(isPresented:$camera.comparing) { Comparison(camera:camera) }
+    }
+    private var panels: some View {
+        managedCamera.sheet(isPresented:$camera.comparing) { Comparison(camera:camera) }
         .sheet(isPresented:$settings) { Preferences(camera:camera,library:library) }
         .sheet(isPresented:$collection,onDismiss:{ if pending { pending = false; fit = true } }) {
             CollectionView(library:library,camera:camera) { pending = true; collection = false }
         }
-        .fullScreenCover(item:$capture) { shot in
+    }
+    var body: some View {
+        panels.fullScreenCover(item:$capture) { shot in
             Studio(frame:shot,save:{ camera.mask = $0 },mask:camera.mask)
         }
         .sheet(isPresented:$fit,onDismiss:{ library.write() }) {
