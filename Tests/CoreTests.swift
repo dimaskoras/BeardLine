@@ -27,4 +27,16 @@ final class CoreTests: XCTestCase {
         XCTAssertThrowsError(try Mask.parse(bad.json))
         XCTAssertThrowsError(try Mask.parse("{}"))
     }
+    func testHandsFree() {
+        XCTAssertEqual(Command.match("Далше!"),.next)
+        XCTAssertEqual(Command.match("ФОТО."),.photo)
+        XCTAssertNil(Command.match("сделай фото"))
+        var gate = GestureGate()
+        XCTAssertNil(gate.update(blink:1,brow:0,sensitivity:0.5,time:0))
+        XCTAssertNil(gate.update(blink:1,brow:0,sensitivity:0.5,time:0.2))
+        XCTAssertEqual(gate.update(blink:1,brow:0,sensitivity:0.5,time:0.9),.next)
+        XCTAssertNil(gate.update(blink:1,brow:0,sensitivity:0.5,time:2))
+        XCTAssertNil(gate.update(blink:0,brow:0,sensitivity:0.5,time:3))
+        XCTAssertEqual(gate.update(blink:0,brow:1,sensitivity:0.5,time:4),.back)
+    }
 }
