@@ -14,4 +14,17 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(a.sample(v.map { $0 + V(1,0,0) }).x,1,accuracy:0.0001)
         XCTAssertNil(s.bind(UV(0,1.4)).triangle)
     }
+    func testParsing() throws {
+        for m in Mask.styles {
+            XCTAssertEqual(try Mask.parse("```json\n"+m.json+"\n```"),m)
+        }
+        var bad = Mask.basic
+        bad.zones[0].points[0] = [-0.1,1]
+        XCTAssertThrowsError(try Mask.parse(bad.json))
+        bad.symmetric = false
+        XCTAssertNoThrow(try Mask.parse(bad.json))
+        bad.zones[0].points[0] = [0]
+        XCTAssertThrowsError(try Mask.parse(bad.json))
+        XCTAssertThrowsError(try Mask.parse("{}"))
+    }
 }
