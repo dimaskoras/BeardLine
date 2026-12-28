@@ -3,20 +3,22 @@ struct Adjustment: View {
     @ObservedObject var camera: Camera
     @State var source: Mask
     @State var fit = Fit()
+    @State private var template = -1
     @Environment(\.dismiss) var dismiss
     var body: some View {
         NavigationStack {
             Form {
-                Picker("Шаблон",selection: Binding(get: { source.name }, set: { name in
-                    if let m = Mask.styles.first(where: { $0.name == name }) {
-                        source = m
-                        fit = Fit()
-                        camera.mask = m
-                    }
-                })) {
-                    if !Mask.styles.contains(where: { $0.name == source.name }) { Text(source.name).tag(source.name) }
-                    ForEach(Mask.styles, id: \.name) { Text($0.name).tag($0.name) }
+                Picker("Шаблон",selection:$template) {
+                    Text("Текущая маска").tag(-1)
+                    ForEach(Mask.styles.indices,id: \.self) { i in Text(Mask.styles[i].name).tag(i) }
+                }.onChange(of:template) { _, index in
+                    guard Mask.styles.indices.contains(index) else { return }
+                    source = Mask.styles[index]
+                    fit = Fit()
+                    camera.mask = source
+                    template = -1
                 }
+                Text(source.name).foregroundStyle(.secondary)
                 row("Щёки",$fit.cheeks)
                 row("Шея",$fit.neck)
                 row("Усы",$fit.lip)

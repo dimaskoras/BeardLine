@@ -9,6 +9,9 @@ struct Archive: Codable {
     var list = [Record]()
     var current = Mask.basic
     var depth: Float = 0
+    var intro = false
+    var gestures = false
+    var sensitivity: Float = 0.5
 }
 final class Library: ObservableObject {
     static let folder = URL.applicationSupportDirectory.appending(path:"BeardLine")
@@ -19,6 +22,10 @@ final class Library: ObservableObject {
     init() {
         do {
             try FileManager.default.createDirectory(at: Self.folder,withIntermediateDirectories:true)
+            var folder = Self.folder
+            var flags = URLResourceValues()
+            flags.isExcludedFromBackup = true
+            try folder.setResourceValues(flags)
             if FileManager.default.fileExists(atPath:url.path) {
                 let saved = try JSONDecoder().decode(Archive.self,from:Data(contentsOf:url))
                 try saved.current.validate()

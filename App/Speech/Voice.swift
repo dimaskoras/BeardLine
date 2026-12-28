@@ -1,6 +1,9 @@
 import AVFoundation
 import Speech
 import SwiftUI
+#if TINY_ASR && !canImport(TinyASR)
+#error("TinyASR XCFramework is missing its Swift module")
+#endif
 #if canImport(TinyASR)
 import TinyASR
 #endif

@@ -1,4 +1,5 @@
 import UIKit
+import simd
 import ARKit
 import QuartzCore
 extension Camera {
@@ -9,7 +10,12 @@ extension Camera {
             var last: CGPoint?
             var low = false
             for a in line.samples {
-                let point = project(a.sample(vertices))
+                let v = a.sample(vertices)
+                if let surface {
+                    let normal = V(v.x,0,v.z-surface.axis)
+                    if simd_dot(normal,viewer-v) < 0 { last = nil; continue }
+                }
+                let point = project(v)
                 if let last {
                     let stroke = low || a.triangle == nil ? dashed : solid
                     stroke.move(to: last)
@@ -34,9 +40,9 @@ extension Camera {
                 let poly = CGMutablePath()
                 poly.addLines(between:group.flatMap { $0.samples.map { project($0.sample(vertices)) } })
                 poly.closeSubpath()
-                keep = keep.union(poly)
+                keep = keep.union(poly,using:.winding)
             }
-            field = UIBezierPath(cgPath:field.cgPath.subtracting(keep))
+            field = UIBezierPath(cgPath:field.cgPath.subtracting(keep,using:.winding))
             fill.path = field.cgPath
         }
         if mode == .symmetry {

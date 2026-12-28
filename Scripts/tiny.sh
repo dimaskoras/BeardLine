@@ -19,6 +19,9 @@ for f in en-ru-uk.tzf silero_vad.onnx; do
   gzip -dc "Vendor/tiny/models/$f.gz" > "App/Resources/$f"
   test -s "App/Resources/$f"
 done
+# Require the module in the device build, never silently ship another recognizer.
+awk '{print} /^      PRODUCT_BUNDLE_IDENTIFIER:/ {print "      SWIFT_ACTIVE_COMPILATION_CONDITIONS: TINY_ASR"}' project.yml > Vendor/spec
+mv Vendor/spec project.yml
 cat >> project.yml <<'YAML'
     dependencies:
       - framework: Vendor/TinyASR.xcframework

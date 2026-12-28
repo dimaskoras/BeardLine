@@ -2,7 +2,7 @@ import SwiftUI
 import ARKit
 import AVFoundation
 
-final class Camera: NSObject, ObservableObject, ARSessionDelegate {
+final class Camera: NSObject, ObservableObject, ARSCNViewDelegate {
     let view = ARSCNView(frame: .zero)
     @Published var status = "Ищу лицо"
     @Published var mask = Mask.basic
@@ -28,7 +28,7 @@ final class Camera: NSObject, ObservableObject, ARSessionDelegate {
     var active = false
     override init() {
         super.init()
-        view.session.delegate = self
+        view.delegate = self
         ink.fillColor = nil
         ink.strokeColor = UIColor.systemMint.cgColor
         ink.lineWidth = 3
@@ -48,14 +48,32 @@ final class Camera: NSObject, ObservableObject, ARSessionDelegate {
         estimated.lineWidth = 3
         view.layer.addSublayer(estimated)
     }
+    var requestCalibration = false
+    func calibrate() {
+        requestCalibration = true
+        surface = nil
+        stable = 0
+        status = "Посмотрите прямо и расслабьте лицо"
+        hide()
+    }
+    func hide() {
+        stable = 0
+        gate = GestureGate()
+        fill.path = nil; mirror.path = nil; wire.path = nil
+        estimated.isHidden = true
+        ink.isHidden = true
+    }
     func start() {
+        if active && timer != nil { return }
         active = true
         guard ARFaceTrackingConfiguration.isSupported else { status = "Нужна камера TrueDepth"; return }
         AVCaptureDevice.requestAccess(for: .video) { allowed in
             DispatchQueue.main.async {
                 guard self.active else { return }
                 guard allowed else { self.status = "Разрешите камеру в Настройках"; return }
-                self.view.session.run(ARFaceTrackingConfiguration())
+                let configuration = ARFaceTrackingConfiguration()
+                configuration.maximumNumberOfTrackedFaces = 1
+                self.view.session.run(configuration)
                 self.timer?.invalidate()
                 self.timer = CADisplayLink(target: self, selector: #selector(self.drawFrame))
                 self.timer?.add(to: .main, forMode: .common)
@@ -65,17 +83,28 @@ final class Camera: NSObject, ObservableObject, ARSessionDelegate {
     }
     func stop() {
         active = false
+        hide()
         timer?.invalidate()
+        timer = nil
         view.session.pause()
         UIApplication.shared.isIdleTimerDisabled = false
     }
     func session(_ session: ARSession, didFailWithError error: Error) {
         DispatchQueue.main.async { self.stop(); self.status = error.localizedDescription }
     }
+    func sessionWasInterrupted(_ session: ARSession) {
+        DispatchQueue.main.async { self.hide(); self.status = "Камера занята" }
+    }
+    func sessionInterruptionEnded(_ session: ARSession) {
+        DispatchQueue.main.async {
+            if self.active { self.stop(); self.start() }
+        }
+    }
     var surface: Surface?
     var previous: Mask?
     var segments = [Segment]()
     var vertices = [V]()
+    var viewer = V.zero
     var project: ((V)->CGPoint)?
     let estimated = CAShapeLayer()
     var neckDepth: Float = 0 { didSet { previous = nil } }
@@ -83,13 +112,10 @@ final class Camera: NSObject, ObservableObject, ARSessionDelegate {
     var stable = 0
     @objc func drawFrame() {
         guard let frame = view.session.currentFrame,
+              CACurrentMediaTime()-frame.timestamp < 0.25,
               case .normal = frame.camera.trackingState,
               let face = frame.anchors.compactMap({ $0 as? ARFaceAnchor }).first, face.isTracked else {
-            stable = 0
-            gate = GestureGate()
-            fill.path = nil; mirror.path = nil; wire.path = nil
-            estimated.isHidden = true
-            ink.isHidden = true
+            hide()
             if status.isEmpty { status = "Лицо потеряно. Уберите триммер" }
             return
         }
@@ -101,13 +127,32 @@ final class Camera: NSObject, ObservableObject, ARSessionDelegate {
         vertices = face.geometry.vertices
         let right = face.rightEyeTransform.columns.3
         let left = face.leftEyeTransform.columns.3
+        let localCamera = simd_inverse(face.transform) * frame.camera.transform.columns.3
+        viewer = V(localCamera.x,localCamera.y,localCamera.z)
+        if surface?.neutral.count != vertices.count { surface = nil }
         if surface == nil {
+            guard abs(localCamera.x) < abs(localCamera.z)*0.27,abs(localCamera.y) < abs(localCamera.z)*0.35 else {
+                status = "Держите телефон на уровне глаз и смотрите прямо"
+                return
+            }
             guard (face.blendShapes[.jawOpen]?.floatValue ?? 0) < 0.12 else {
                 status = "Закройте рот для калибровки"
                 return
             }
-            surface = Surface(vertices: vertices, indices: face.geometry.triangleIndices.map(Int.init),
-                              pupil: V(0,(right.y+left.y)/2,(right.z+left.z)/2), rightSign: right.x > left.x ? 1 : -1)
+            let url = Library.folder.appending(path:"neutral.json")
+            let sign: Float = right.x > left.x ? 1 : -1
+            var neutral = Neutral(vertices:vertices,pupil:V(0,(right.y+left.y)/2,(right.z+left.z)/2),sign:sign)
+            if !requestCalibration,let data = try? Data(contentsOf:url),
+               let saved = try? JSONDecoder().decode(Neutral.self,from:data),
+               saved.vertices.count == vertices.count,saved.sign == sign {
+                neutral = saved
+            } else {
+                do { try JSONEncoder().encode(neutral).write(to:url,options:[.atomic,.completeFileProtection]) }
+                catch { photoError = "Не удалось сохранить калибровку. " + error.localizedDescription }
+            }
+            requestCalibration = false
+            surface = Surface(vertices:neutral.vertices,indices:face.geometry.triangleIndices.map(Int.init),
+                              pupil:neutral.pupil,rightSign:neutral.sign)
             previous = nil
         }
         guard let surface else { return }
@@ -146,6 +191,11 @@ final class Camera: NSObject, ObservableObject, ARSessionDelegate {
         }
         render(projection)
     }
+}
+private struct Neutral: Codable {
+    let vertices: [V]
+    let pupil: V
+    let sign: Float
 }
 struct CameraView: UIViewRepresentable {
     let camera: Camera
