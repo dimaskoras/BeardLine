@@ -1,0 +1,10 @@
+*.xcodeproj/
+.build/
+DerivedData/
+Vendor/
+*.ipa
+*.zip
+Payload/
+.DS_Store
+App/Resources/*.tzf
+App/Resources/*.onnx

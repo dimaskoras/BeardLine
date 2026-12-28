@@ -1,0 +1,27 @@
+name: BeardLine
+options:
+  deploymentTarget:
+    iOS: "26.0"
+  developmentLanguage: ru
+settings:
+  SWIFT_VERSION: "5.0"
+  TARGETED_DEVICE_FAMILY: "1"
+  CODE_SIGNING_ALLOWED: NO
+targets:
+  BeardLine:
+    type: application
+    platform: iOS
+    sources: [App, MaskCore]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: app.dimaskoras.BeardLine
+      MARKETING_VERSION: "1.0"
+      CURRENT_PROJECT_VERSION: 1
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: BeardLine
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSCameraUsageDescription: Камера нужна для совмещения контура с лицом.
+        NSMicrophoneUsageDescription: Микрофон нужен для голосовых команд на устройстве.
+        NSSpeechRecognitionUsageDescription: Распознавание команд выполняется на устройстве.
