@@ -49,7 +49,7 @@ struct Surface {
             }
         }
     }
-    func bind(_ p: UV, neck: Float = 0) -> Attachment {
+    func triangle(at p: UV) -> Attachment? {
         func cross(_ a: UV,_ b: UV) -> Float { a.x*b.y-a.y*b.x }
         for i in cells[Self.key(p)] ?? [] {
             let ids = SIMD3(triangles[i],triangles[i+1],triangles[i+2])
@@ -61,6 +61,10 @@ struct Surface {
                 return Attachment(triangle: i/3, indices: ids, weights: V(1-u-v,u,v))
             }
         }
+        return nil
+    }
+    func bind(_ p: UV, neck: Float = 0) -> Attachment {
+        if let root = triangle(at:p) { return root }
         // Blend nearby radial samples. A nearest-vertex lookup produces visible
         // steps when the jaw boundary moves from one mesh vertex to the next.
         var nearest = Float.infinity

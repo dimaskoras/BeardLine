@@ -1,11 +1,22 @@
 import SwiftUI
 import ARKit
 enum Mode: String, CaseIterable {
-    case outline = "Оставить", shave = "Разметка", zones = "По зонам", symmetry = "Симметрия", chin = "Подбородок", images = "До и после"
+    case tryOn = "Примерка", outline = "Оставить", shave = "Разметка", steps = "По шагам", zones = "По зонам", symmetry = "Симметрия", chin = "Подбородок", images = "До и после"
 }
 extension Camera {
+    var stepPhrase: String {
+        guard let step = currentStep else { return "Шаги завершены" }
+        return step.part.title + " · " + (leave ? "Оставить" : step.instruction)
+    }
     var hint: String {
         switch mode {
+        case .tryOn:
+            if original { return "Исходное лицо" }
+            let name = fitting.selected.mask.name
+            guard !frozen, let source = fitting.selected.hair.source else { return name }
+            if colorFound { return name + " · Автоцвет" }
+            return name + (source == .head ? " · Покажите линию волос" : " · Осветите бороду")
+        case .steps: return stepPhrase
         case .zones:
             let z = mask.zones[zone % mask.zones.count]
             return "\(z.type.title) · \(z.mm.formatted()) мм"
@@ -17,6 +28,7 @@ extension Camera {
         }
     }
     func act(_ command: Command, handsFree: Bool = false) {
+        guard !frozen else { return }
         let now = CACurrentMediaTime()
         if handsFree {
             guard !editing, now-lastAction > 1.4 || command == .stop else { return }
@@ -25,7 +37,13 @@ extension Camera {
         switch command {
         case .next,.back:
             let step = command == .next ? 1 : -1
-            if mode == .zones { zone = (zone+mask.zones.count+step)%mask.zones.count }
+            if mode == .tryOn { fitting.step(step) }
+            else if mode == .steps {
+                stepIndex = min(steps.count,max(0,stepIndex+step))
+                leave = false
+                if currentStep == nil { zoomLocked = false }
+            }
+            else if mode == .zones { zone = (zone+mask.zones.count+step)%mask.zones.count }
             else if mode == .images { if command == .next { takePhoto() } else { comparing = before != nil } }
             else {
                 let all = Mask.styles
@@ -35,7 +53,9 @@ extension Camera {
         case .mode:
             let all = Mode.allCases
             mode = all[((all.firstIndex(of:mode) ?? 0)+1)%all.count]
-        case .zoom: mode = mode == .chin ? .outline : .chin
+        case .zoom:
+            if mode == .steps { zoomLocked = false; automatic.toggle() }
+            else { mode = mode == .chin ? .outline : .chin }
         case .photo: takePhoto()
         case .stop: mode = .outline; gestures = false
         }

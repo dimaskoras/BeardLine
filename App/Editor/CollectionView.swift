@@ -24,7 +24,12 @@ struct CollectionView: View {
     @State private var copied = false
     @Environment(\.dismiss) var dismiss
     func export(_ m: Mask) { file = JSONFile(m.json); exporting = true }
-    func load(_ m: Mask) { camera.mask = m; adjust() }
+    func load(_ m: Mask) {
+        if camera.mode == .tryOn {
+            camera.fitting.selected = Look(id:UUID().uuidString,category:"Мои",mask:m)
+            dismiss()
+        } else { camera.mask = m; adjust() }
+    }
     var body: some View {
         TabView {
             Tab("Маски",systemImage:"tray") {
@@ -68,7 +73,7 @@ struct CollectionView: View {
                         if let preview {
                             Section(preview.name) {
                                 Sketch(mask:preview).frame(height:180)
-                                Button("Подогнать на лице") { load(preview) }
+                                Button(camera.mode == .tryOn ? "Примерить" : "Подогнать на лице") { load(preview) }
                             }
                         }
                     }

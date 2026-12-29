@@ -13,13 +13,76 @@ protocol SpeechEngine: AnyObject {
     func stop()
 }
 
-final class Voice: ObservableObject {
+final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    private let speaker = AVSpeechSynthesizer()
+    private var activePhrase: AVSpeechUtterance?
+    private var action: ((Command)->Void)?
+    private var gate = PromptGate()
+    override init() {
+        super.init()
+        speaker.delegate = self
+    }
+    func silence() {
+        gate = PromptGate()
+        if activePhrase != nil {
+            speaker.stopSpeaking(at:.immediate)
+            resumeAfterSpeech()
+        }
+    }
+    func prompt(_ phrase: String, lost: Bool) -> Bool {
+        guard gate.allow(phrase,lost:lost,time:CACurrentMediaTime()) else { return false }
+        let line = AVSpeechUtterance(string:phrase)
+        guard let voice = AVSpeechSynthesisVoice(language:"ru-RU") else {
+            error = "Русский голос недоступен"
+            return true
+        }
+        line.voice = voice
+        token = UUID()
+        engine?.stop()
+        engine = nil
+        activePhrase = line
+        speaker.stopSpeaking(at:.immediate)
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback,mode:.spokenAudio)
+            try session.setActive(true)
+            speaker.speak(line)
+        } catch {
+            self.error = "Не удалось озвучить подсказку"
+            resumeAfterSpeech()
+        }
+        return true
+    }
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        complete(utterance)
+    }
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        complete(utterance)
+    }
+    private func complete(_ line: AVSpeechUtterance) {
+        DispatchQueue.main.async {
+            if self.activePhrase === line { self.resumeAfterSpeech() }
+        }
+    }
+    private func resumeAfterSpeech() {
+        activePhrase = nil
+        let id = token
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.45) {
+            guard self.token == id else { return }
+            if let action = self.action { self.begin(action) }
+            else { try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation) }
+        }
+    }
     @Published var listening = false
     @Published var transcript = ""
     @Published var error = ""
     private var token = UUID()
     private var engine: SpeechEngine?
     func stop() {
+        action = nil
+        activePhrase = nil
+        gate = PromptGate()
+        speaker.stopSpeaking(at:.immediate)
         token = UUID()
         engine?.stop()
         engine = nil
@@ -27,13 +90,16 @@ final class Voice: ObservableObject {
         try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
     }
     func begin(_ action: @escaping (Command)->Void) {
+        self.action = action
+        listening = true
+        if activePhrase != nil { return }
         let id = UUID()
         token = id
         error = ""
         AVAudioApplication.requestRecordPermission { ok in
             DispatchQueue.main.async {
                 guard id == self.token else { return }
-                guard ok else { self.error = "Разрешите микрофон в Настройках"; return }
+                guard ok else { self.stop(); self.error = "Разрешите микрофон в Настройках"; return }
                 do {
                     let session = AVAudioSession.sharedInstance()
                     try session.setCategory(.record,mode:.measurement)

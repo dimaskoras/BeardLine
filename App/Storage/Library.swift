@@ -1,19 +1,5 @@
 import SwiftUI
 
-struct Record: Codable, Identifiable {
-    var id = UUID()
-    var mask: Mask
-    var star = false
-}
-struct Archive: Codable {
-    var list = [Record]()
-    var current = Mask.basic
-    var depth: Float = 0
-    var reverseOverlay: Bool?
-    var intro = false
-    var gestures = false
-    var sensitivity: Float = 0.5
-}
 final class Library: ObservableObject {
     static let folder = URL.applicationSupportDirectory.appending(path:"BeardLine")
     private var url: URL { Self.folder.appending(path:"library.json") }
@@ -31,6 +17,7 @@ final class Library: ObservableObject {
                 let saved = try JSONDecoder().decode(Archive.self,from:Data(contentsOf:url))
                 try saved.current.validate()
                 for item in saved.list { try item.mask.validate() }
+                try saved.fitting?.validate()
                 data = saved
                 if saved.current == Mask(name:"Короткая",zones:[Mask.oldShort]) {
                     data.current = .basic
